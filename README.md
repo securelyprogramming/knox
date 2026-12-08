@@ -2,6 +2,8 @@
 
 This fork of Pinterest Knox includes our Unraid deployment and verified client setup scripts for Windows, macOS, and Linux.
 
+Read [Setting up Pinterest Knox on Unraid with LAN client installers](https://www.quentinmayo.com/2026/10/09/setting-up-knox-on-unraid/) for the original walkthrough of our PostgreSQL storage, encryption, TLS, client installers, and backup setup.
+
 **[Start with the setup guide](SETUP.md)** for client installation, Unraid provisioning, and Tailscale routing troubleshooting. The existing trusted-LAN service runs at `192.168.1.176:9443`. Permitted LAN clients have full administrator access to its secrets.
 
 - [Windows setup](scripts/setup-windows.ps1)

@@ -1,5 +1,7 @@
 # Programming Securely setup
 
+The background and deployment walkthrough are in [Setting up Pinterest Knox on Unraid with LAN client installers](https://www.quentinmayo.com/2026/10/09/setting-up-knox-on-unraid/). This guide provides the commands for installing clients and starting the deployment from this fork.
+
 ## Install a client for the existing LAN deployment
 
 Clone this repository through authenticated HTTPS and inspect the setup script. The scripts use the installer hashes recorded in the deployment source. The downloaded installers then verify both the public CA and the native binary, preserve existing configuration, and check HTTPS connectivity.
