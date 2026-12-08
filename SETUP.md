@@ -4,7 +4,16 @@
 
 Clone this repository through authenticated HTTPS and inspect the setup script. The scripts use the installer hashes recorded in the deployment source. The downloaded installers then verify both the public CA and the native binary, preserve existing configuration, and check HTTPS connectivity.
 
-Windows PowerShell, from the repository root:
+### Windows
+
+Install Git for Windows if `git --version` fails. Connect to the trusted home LAN, open PowerShell, and clone the fork:
+
+```powershell
+git clone https://github.com/securelyprogramming/knox.git
+cd knox
+```
+
+From that directory, inspect `scripts/setup-windows.ps1`, then run:
 
 ```powershell
 .\scripts\setup-windows.ps1
@@ -17,13 +26,45 @@ If Windows execution policy requires it, invoke the inspected script with a proc
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
 ```
 
-macOS or Ubuntu:
+The installer selects x64 or ARM64 automatically. It downloads and verifies the native executable and public CA, creates your user configuration, and checks the HTTPS connection. Run `Get-Command knox` in a new PowerShell window to confirm PATH.
+
+### macOS
+
+Open Terminal. Check `git --version`. If macOS prompts for Command Line Tools, complete that installation first. Connect to the trusted home LAN and run:
+
+```bash
+git clone https://github.com/securelyprogramming/knox.git
+cd knox
+```
+
+Inspect `scripts/setup-unix.sh`, then run:
 
 ```bash
 bash scripts/setup-unix.sh
 export PATH="$HOME/.local/bin:$PATH"
 knox keys
 ```
+
+The installer selects Apple Silicon or Intel automatically. To keep the PATH setting for new Terminal windows using the default zsh shell, add it once:
+
+```bash
+grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' ~/.zprofile 2>/dev/null || \
+  printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
+source ~/.zprofile
+command -v knox
+```
+
+Ubuntu users can use the same installer and add that PATH line to their shell's profile.
+
+### Verify and use the client
+
+`knox keys` lists key names. Retrieve a specific secret only when you need its plaintext value:
+
+```sh
+knox get YOUR_SECRET_ID
+```
+
+If setup preserves an existing configuration, check that its host is `192.168.1.176:9443` and its CA path points to the installed `ca.crt`. A missing command usually means the terminal needs to be reopened or `~/.local/bin` added to PATH. A certificate failure requires checking the configured CA and server certificate validity. See the Tailscale section below for the `Forbidden` error.
 
 Windows setup adds the binary directory to the user PATH. Open a new terminal afterward. Linux requires Bash, curl, OpenSSL, and sha256sum. macOS can use shasum. Windows requires PowerShell and curl.exe. x64 and ARM64 binaries are available.
 
