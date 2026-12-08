@@ -1,0 +1,27 @@
+name: Unraid deployment
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: deploy/unraid
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: deploy/unraid/go.mod
+          cache-dependency-path: deploy/unraid/go.sum
+      - run: go test ./...
+      - run: docker compose config --quiet
+      - run: docker compose build
+      - run: bash -n ../../scripts/setup-unix.sh && sh -n ../../scripts/setup-unraid.sh
+      - name: Parse Windows setup script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ../../scripts/setup-windows.ps1), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors) { throw ($errors | Out-String) }

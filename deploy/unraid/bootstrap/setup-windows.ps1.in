@@ -1,0 +1,67 @@
+# Download, inspect and independently verify this script before execution.
+$ErrorActionPreference = 'Stop'
+$Base = 'http://192.168.1.176:9080'
+$CaSha = 'f8dd696654900011928039fe0335b7b00db1d1e2c2808ea9886af16d40c38cf5'
+$Arch = $env:PROCESSOR_ARCHITECTURE
+if ($env:PROCESSOR_ARCHITEW6432) { $Arch = $env:PROCESSOR_ARCHITEW6432 }
+switch ($Arch.ToUpperInvariant()) {
+ 'AMD64' { $Asset = 'knox-windows-amd64.exe'; $BinarySha = '@AMD64_SHA@' }
+ 'ARM64' { $Asset = 'knox-windows-arm64.exe'; $BinarySha = '@ARM64_SHA@' }
+ default { throw 'Only Windows x64 and ARM64 are supported.' }
+}
+Add-Type -AssemblyName System.Net.Http
+$Handler = New-Object System.Net.Http.HttpClientHandler
+$Handler.UseProxy = $false
+$Handler.AllowAutoRedirect = $false
+$Client = New-Object System.Net.Http.HttpClient($Handler)
+$Client.Timeout = [TimeSpan]::FromSeconds(90)
+$TempDir = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+[IO.Directory]::CreateDirectory($TempDir) | Out-Null
+function Fetch([string]$Name, [string]$Destination) {
+ $Response = $Client.GetAsync("$Base/$Name").GetAwaiter().GetResult()
+ try {
+  if ([int]$Response.StatusCode -ne 200) { throw "Download failed: $Name" }
+  $Data = $Response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+  [IO.File]::WriteAllBytes($Destination, $Data)
+ } finally { $Response.Dispose() }
+}
+function Verify([string]$Path, [string]$Expected) {
+ if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Expected) { throw 'Fingerprint mismatch; installation stopped.' }
+}
+try {
+ $CaFile = Join-Path $TempDir 'ca.crt'
+ $ExeFile = Join-Path $TempDir 'knox.exe'
+ Fetch 'ca.crt' $CaFile
+ Verify $CaFile $CaSha
+ Fetch $Asset $ExeFile
+ Verify $ExeFile $BinarySha
+ $Dest = Join-Path $HOME '.config\knox'
+ $Bin = Join-Path $HOME '.local\bin'
+ $InstalledCa = Join-Path $Dest 'ca.crt'
+ if (Test-Path -LiteralPath $InstalledCa) { Verify $InstalledCa $CaSha }
+ # Let the verified native client validate TLS without altering the Windows trust store.
+ $TestConfig = Join-Path $TempDir 'config.json'
+ $Utf8 = New-Object System.Text.UTF8Encoding($false)
+ [IO.File]::WriteAllText($TestConfig, (@{host='192.168.1.176:9443';ca=$CaFile} | ConvertTo-Json), $Utf8)
+ $PreviousConfig = $env:KNOX_CONFIG
+ try {
+  $env:KNOX_CONFIG = $TestConfig
+  & $ExeFile keys *> $null
+  if ($LASTEXITCODE -ne 0) { throw 'Knox HTTPS connection check failed.' }
+ } finally { $env:KNOX_CONFIG = $PreviousConfig }
+ [IO.Directory]::CreateDirectory($Dest) | Out-Null
+ [IO.Directory]::CreateDirectory($Bin) | Out-Null
+ Copy-Item -LiteralPath $CaFile -Destination $InstalledCa -Force
+ Copy-Item -LiteralPath $ExeFile -Destination (Join-Path $Bin 'knox.exe') -Force
+ $ConfigFile = Join-Path $Dest 'config.json'
+ if (!(Test-Path -LiteralPath $ConfigFile)) {
+  $Bytes = $Utf8.GetBytes((@{host='192.168.1.176:9443';ca=$InstalledCa} | ConvertTo-Json))
+  $Stream = [IO.File]::Open($ConfigFile, [IO.FileMode]::CreateNew)
+  try { $Stream.Write($Bytes,0,$Bytes.Length) } finally { $Stream.Dispose() }
+ } else { Write-Host 'Existing config.json preserved; confirm its host and CA path.' }
+ Write-Host "Knox installed in $Bin. Add this directory to your user PATH if needed."
+ Write-Host 'No Knox login is required on the permitted LAN. System/browser trust was not changed.'
+} finally {
+ $Client.Dispose()
+ Remove-Item -LiteralPath $TempDir -Recurse -Force
+}

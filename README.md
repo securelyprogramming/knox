@@ -1,3 +1,19 @@
+# Knox for Programming Securely
+
+This fork of Pinterest Knox includes our Unraid deployment and verified client setup scripts for Windows, macOS, and Linux.
+
+Read [Setting up Pinterest Knox on Unraid with LAN client installers](https://www.quentinmayo.com/2026/10/09/setting-up-knox-on-unraid/) for the original walkthrough of our PostgreSQL storage, encryption, TLS, client installers, and backup setup.
+
+**[Start with the setup guide](SETUP.md)** for client installation, Unraid provisioning, and Tailscale routing troubleshooting. The existing trusted-LAN service runs at `192.168.1.176:9443`. Permitted LAN clients have full administrator access to its secrets.
+
+- [Windows setup](scripts/setup-windows.ps1)
+- [macOS and Linux setup](scripts/setup-unix.sh)
+- [Unraid startup](scripts/setup-unraid.sh)
+- [Deployment architecture, storage, and recovery](deploy/unraid/README.md)
+
+The deployment wrapper preserves its pinned upstream dependency. The Pinterest library, license, and original overview follow below.
+
+---
 # Knox -- the high level overview
 Knox is a service for storing and rotation of secrets, keys, and passwords used by other services.
 
@@ -13,7 +29,7 @@ The goals of Knox are:
 Read more at https://github.com/pinterest/knox/wiki
 
 ## Getting knox set up
-The first step is to install Go (or use Docker, see below). We require Go >= 1.6 or Go 1.5 with the vendor flag enabled (`GO15VENDOREXPERIMENT=1`). For instructions on setting up Go, please visit https://golang.org/doc/install
+The first step is to install Go (or use Docker, see below). This fork requires Go >= 1.26. For instructions on setting up Go, please visit https://golang.org/doc/install
 
 After Go is set up (including a `$GOPATH` directory that will store your workspace), please run `go get -d github.com/pinterest/knox` to get the latest version of the knox code.
 

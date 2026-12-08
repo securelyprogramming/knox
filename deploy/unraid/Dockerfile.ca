@@ -1,0 +1,21 @@
+FROM golang:1.26.8-alpine@sha256:8ac98ca534ac3f51e1f420a1dd2c15e74c75cfa0f23f3ad27eb5d7236c349a0c AS build
+RUN apk add --no-cache python3
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY bootstrap ./bootstrap
+RUN go test ./... && mkdir /assets \
+ && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /ca-server ./cmd/ca-server \
+ && for os in darwin linux windows; do for arch in amd64 arm64; do \
+      ext=""; if [ "$os" = windows ]; then ext=.exe; fi; \
+      GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /assets/knox-$os-$arch$ext ./cmd/knox || exit 1; \
+    done; done \
+ && cp bootstrap/index.html /assets/index.html \
+ && python3 bootstrap/render.py /assets
+FROM scratch
+COPY --from=build /ca-server /ca-server
+COPY --from=build /assets /assets
+USER 10001:10001
+EXPOSE 9080
+ENTRYPOINT ["/ca-server"]

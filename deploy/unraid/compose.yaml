@@ -1,0 +1,84 @@
+name: knox
+services:
+  db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    container_name: knox-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: knox
+      POSTGRES_USER: knox
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres-password
+    volumes:
+      - /mnt/user/appdata/knox/postgres:/var/lib/postgresql/data
+      - /mnt/user/appdata/knox/secrets/postgres-password:/run/secrets/postgres-password:ro
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U knox -d knox"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+    labels:
+      net.unraid.docker.managed: composeman
+    mem_limit: 512m
+  server:
+    build: .
+    image: local/knox-unraid:4f3284e-local1
+    container_name: knox
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports: ["192.168.1.176:9443:9443"]
+    volumes:
+      - /mnt/user/appdata/knox/secrets:/run/knox:ro
+    environment:
+      KNOX_ALLOW_UNAUTHENTICATED_LAN: "true"
+      KNOX_ALLOWED_CIDRS: "192.168.1.0/24,127.0.0.1/32,::1/128"
+    networks: [frontend, backend]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, /knox-server, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
+    labels:
+      net.unraid.docker.managed: composeman
+      net.unraid.docker.webui: "https://192.168.1.176:9443/"
+    mem_limit: 256m
+  ca:
+    build:
+      context: .
+      dockerfile: Dockerfile.ca
+    image: local/knox-ca:bootstrap1
+    container_name: knox-ca
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    ports: ["192.168.1.176:9080:9080"]
+    volumes:
+      - /mnt/user/appdata/knox/public/ca.crt:/public/ca.crt:ro
+    networks: [frontend]
+    healthcheck:
+      test: [CMD, /ca-server, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+    labels:
+      net.unraid.docker.managed: composeman
+      net.unraid.docker.webui: "http://192.168.1.176:9080/"
+    mem_limit: 512m
+networks:
+  frontend: {}
+  backend: {internal: true}
