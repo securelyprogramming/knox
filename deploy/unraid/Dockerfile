@@ -13,4 +13,6 @@ COPY --from=build /out/knox /knox
 COPY --from=build /out/knox-darwin-arm64 /knox-darwin-arm64
 USER 10001:10001
 EXPOSE 9443
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/knox-server", "healthcheck"]
 ENTRYPOINT ["/knox-server"]

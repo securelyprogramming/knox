@@ -662,6 +662,16 @@ func getHTTPResp(cli HTTP, r *http.Request, resp *Response) (int, error) {
 }
 
 // MockClient builds a client that ignores certs and talks to the given host.
+// 
+// WARNING: This client is ONLY for testing and development purposes.
+// It intentionally disables TLS certificate verification (InsecureSkipVerify: true)
+// and uses hardcoded test credentials. This makes it vulnerable to man-in-the-middle
+// attacks and should NEVER be used in production environments.
+//
+// For production use, create a properly configured client with:
+//   - Valid TLS certificates
+//   - Real authentication handlers
+//   - Certificate verification enabled
 func MockClient(host, keyFolder string) *HTTPClient {
 	return &HTTPClient{
 		KeyFolder: keyFolder,
@@ -670,6 +680,7 @@ func MockClient(host, keyFolder string) *HTTPClient {
 			AuthHandlers: []AuthHandler{func() (string, string, HTTP) {
 				return "TESTAUTH", "TESTAUTHTYPE", nil
 			}},
+			// InsecureSkipVerify is intentionally set to true for testing only
 			DefaultClient: &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}},
 			Version:       "mock",
 		},
