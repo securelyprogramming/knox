@@ -1,3 +1,17 @@
+# Knox for Programming Securely
+
+This fork of Pinterest Knox includes our Unraid deployment and verified client setup scripts for Windows, macOS, and Linux.
+
+**[Start with the setup guide](SETUP.md)** for client installation, Unraid provisioning, and Tailscale routing troubleshooting. The existing trusted-LAN service runs at `192.168.1.176:9443`. Permitted LAN clients have full administrator access to its secrets.
+
+- [Windows setup](scripts/setup-windows.ps1)
+- [macOS and Linux setup](scripts/setup-unix.sh)
+- [Unraid startup](scripts/setup-unraid.sh)
+- [Deployment architecture, storage, and recovery](deploy/unraid/README.md)
+
+The deployment wrapper preserves its pinned upstream dependency. The Pinterest library, license, and original overview follow below.
+
+---
 # Knox -- the high level overview
 Knox is a service for storing and rotation of secrets, keys, and passwords used by other services.
 

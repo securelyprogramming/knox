@@ -1,0 +1,12 @@
+*.key
+*.pem
+.env
+secrets/
+backups/
+bin/
+
+.venv/
+__pycache__/
+.DS_Store
+*.dump
+knox-bootstrap/

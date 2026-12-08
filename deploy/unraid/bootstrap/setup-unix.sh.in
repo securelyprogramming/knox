@@ -1,0 +1,42 @@
+#!/bin/bash
+# Download, inspect and independently verify this script before execution.
+set -euo pipefail
+BASE='http://192.168.1.176:9080'
+CA_SHA='f8dd696654900011928039fe0335b7b00db1d1e2c2808ea9886af16d40c38cf5'
+EXPECTED_OS='@OS@'
+[[ "$(uname -s)" == "$EXPECTED_OS" ]] || { echo "This installer requires $EXPECTED_OS" >&2; exit 1; }
+for command in curl openssl; do command -v "$command" >/dev/null || { echo "Missing dependency: $command" >&2; exit 1; }; done
+case "$(uname -m)" in
+  arm64|aarch64) ARCH=arm64; BINARY_SHA='@ARM64_SHA@';;
+  x86_64|amd64) ARCH=amd64; BINARY_SHA='@AMD64_SHA@';;
+  *) echo 'Unsupported CPU architecture' >&2; exit 1;;
+esac
+umask 077
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT
+fetch() { curl --noproxy '*' --fail --silent --show-error --max-time 90 --proto '=http' "$BASE/$1" -o "$2"; }
+verify() { local actual; actual=$(openssl dgst -sha256 "$1"); actual=${actual##* }; [[ "$actual" == "$2" ]] || { echo 'Fingerprint mismatch; nothing installed' >&2; exit 1; }; }
+fetch ca.crt "$TMP_DIR/ca.crt"
+verify "$TMP_DIR/ca.crt" "$CA_SHA"
+fetch "knox-@GOOS@-$ARCH" "$TMP_DIR/knox"
+verify "$TMP_DIR/knox" "$BINARY_SHA"
+# Verify the service using the pinned CA before changing client files.
+curl --noproxy '*' --fail --silent --show-error --max-time 15 --proto '=https' --cacert "$TMP_DIR/ca.crt" 'https://192.168.1.176:9443/healthz' >/dev/null
+DEST="$HOME/.config/knox"
+BIN="$HOME/.local/bin"
+if [[ -e "$DEST/ca.crt" ]]; then verify "$DEST/ca.crt" "$CA_SHA"; fi
+mkdir -p "$DEST" "$BIN"
+chmod 700 "$DEST"
+install -m 644 "$TMP_DIR/ca.crt" "$DEST/ca.crt"
+install -m 755 "$TMP_DIR/knox" "$BIN/knox"
+if [[ ! -e "$DEST/config.json" ]]; then
+  # Escape JSON path characters without requiring Python on macOS.
+  [[ "$DEST" != *$'\n'* && "$DEST" != *$'\r'* && "$DEST" != *$'\t'* ]] || { echo 'Unsupported home path' >&2; exit 1; }
+  JSON_CA=$(printf '%s' "$DEST/ca.crt" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  (set -o noclobber; printf '{"host":"192.168.1.176:9443","ca":"%s"}\n' "$JSON_CA" > "$DEST/config.json")
+else
+  echo 'Existing config.json preserved; confirm its host and CA path before using Knox.'
+fi
+printf 'Knox installed: %s/knox\nCA: %s/ca.crt\n' "$BIN" "$DEST"
+printf 'Add %s to PATH if needed. No login is required on the permitted LAN.\n' "$BIN"
+echo 'Only Knox trusts this CA; the system/browser trust store was not modified.'
