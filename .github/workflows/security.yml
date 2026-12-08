@@ -11,7 +11,4 @@ permissions:
   security-events: write
 jobs:
   security:
-    uses: securelyprogramming/centralized-actions-simple/.github/workflows/security-scans-v2.yml@30f03499d62f2025a653968a07b414033083a27e
-    with:
-      languages: '[{"language":"actions","build-mode":"none"},{"language":"python","build-mode":"none"}]'
-      codeql_note: ''
+    uses: ./.github/workflows/security-scans.yml
