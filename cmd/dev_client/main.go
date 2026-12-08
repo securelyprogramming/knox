@@ -42,11 +42,11 @@ type authTokenResp struct {
 func getCert() (tls.Certificate, error) {
 	certPath := os.Getenv("KNOX_CLIENT_CERT")
 	keyPath := os.Getenv("KNOX_CLIENT_KEY")
-	
+
 	if certPath == "" || keyPath == "" {
 		return tls.Certificate{}, nil
 	}
-	
+
 	return tls.LoadX509KeyPair(certPath, keyPath)
 }
 
@@ -97,7 +97,7 @@ func main() {
 	tlsConfig := &tls.Config{
 		ServerName: "knox",
 	}
-	
+
 	// Only skip TLS verification in dev/test environments when explicitly enabled
 	// via KNOX_INSECURE_SKIP_VERIFY environment variable.
 	// WARNING: This should NEVER be enabled in production.

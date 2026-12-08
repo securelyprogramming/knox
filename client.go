@@ -662,7 +662,7 @@ func getHTTPResp(cli HTTP, r *http.Request, resp *Response) (int, error) {
 }
 
 // MockClient builds a client that ignores certs and talks to the given host.
-// 
+//
 // WARNING: This client is ONLY for testing and development purposes.
 // It intentionally disables TLS certificate verification (InsecureSkipVerify: true)
 // and uses hardcoded test credentials. This makes it vulnerable to man-in-the-middle
