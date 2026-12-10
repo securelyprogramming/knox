@@ -15,30 +15,6 @@ import (
 	"github.com/pinterest/knox/client"
 )
 
-// certPEMBlock is the certificate signed by the CA to identify the machine using the client
-// (Should be pulled from a file or via another process)
-const certPEMBlock = `-----BEGIN CERTIFICATE-----
-MIIB7TCCAZOgAwIBAgIDEAAEMAoGCCqGSM49BAMCMFExCzAJBgNVBAYTAlVTMQsw
-CQYDVQQIEwJDQTEYMBYGA1UEChMPTXkgQ29tcGFueSBOYW1lMRswGQYDVQQDExJ1
-c2VPbmx5SW5EZXZPclRlc3QwHhcNMTgwMzAyMDI1NjEyWhcNMTkwMzAyMDI1NjEy
-WjBKMQswCQYDVQQGEwJVUzELMAkGA1UECAwCQ0ExGDAWBgNVBAoMD015IENvbXBh
-bnkgTmFtZTEUMBIGA1UEAwwLZXhhbXBsZS5jb20wWTATBgcqhkjOPQIBBggqhkjO
-PQMBBwNCAAQQTbdQNoE5/j6mgh4HAdbgPyGbuzjpHI/x34p6qPojduUK+ifUW6Mb
-bS5Zumjh31K5AmWYt4jWfU82Sb6sxPKXo2EwXzAJBgNVHRMEAjAAMAsGA1UdDwQE
-AwIF4DBFBgNVHREEPjA8hhxzcGlmZmU6Ly9leGFtcGxlLmNvbS9zZXJ2aWNlggtl
-eGFtcGxlLmNvbYIPd3d3LmV4YW1wbGUuY29tMAoGCCqGSM49BAMCA0gAMEUCIQDO
-TaI0ltMPlPDt4XSdWJawZ4euAGXJCyoxHFs8HQK8XwIgVokWyTcajFoP0/ZfzrM5
-SihfFJr39Ck4V5InJRHPPtY=
------END CERTIFICATE-----`
-
-// keyPEMBlock is the private key that should only be available on the machine running this client
-// (Should be pulled from a file or via another process)
-const keyPEMBlock = `-----BEGIN EC PRIVATE KEY-----
-MHcCAQEEIDHDjs9Ug8QvsuKRrtC6QUmz4u++oBJF2VtCZe9gYyzOoAoGCCqGSM49
-AwEHoUQDQgAEEE23UDaBOf4+poIeBwHW4D8hm7s46RyP8d+Keqj6I3blCvon1Fuj
-G20uWbpo4d9SuQJlmLeI1n1PNkm+rMTylw==
------END EC PRIVATE KEY-----`
-
 // hostname is the host running the knox server
 const hostname = "localhost:9000"
 
@@ -60,9 +36,18 @@ type authTokenResp struct {
 	Error       string `json:"error"`
 }
 
-// getCert returns the cert in the tls.Certificate format. This should be a config option in prod.
+// getCert returns the cert in the tls.Certificate format loaded from files.
+// Set KNOX_CLIENT_CERT and KNOX_CLIENT_KEY environment variables to specify paths.
+// This prevents hardcoded credentials in the dev client.
 func getCert() (tls.Certificate, error) {
-	return tls.X509KeyPair([]byte(certPEMBlock), []byte(keyPEMBlock))
+	certPath := os.Getenv("KNOX_CLIENT_CERT")
+	keyPath := os.Getenv("KNOX_CLIENT_KEY")
+
+	if certPath == "" || keyPath == "" {
+		return tls.Certificate{}, nil
+	}
+
+	return tls.LoadX509KeyPair(certPath, keyPath)
 }
 
 // authHandler is used to generate an authentication header.
@@ -110,12 +95,19 @@ func main() {
 	rand.Seed(time.Now().UTC().UnixNano())
 
 	tlsConfig := &tls.Config{
-		ServerName:         "knox",
-		InsecureSkipVerify: true,
+		ServerName: "knox",
+	}
+
+	// Only skip TLS verification in dev/test environments when explicitly enabled
+	// via KNOX_INSECURE_SKIP_VERIFY environment variable.
+	// WARNING: This should NEVER be enabled in production.
+	if os.Getenv("KNOX_INSECURE_SKIP_VERIFY") == "true" {
+		log.Println("WARNING: TLS certificate verification is disabled. This is insecure and should only be used in development/test environments.")
+		tlsConfig.InsecureSkipVerify = true
 	}
 
 	cert, err := getCert()
-	if err == nil {
+	if err == nil && len(cert.Certificate) > 0 {
 		tlsConfig.Certificates = []tls.Certificate{cert}
 	}
 
