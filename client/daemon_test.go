@@ -1,6 +1,8 @@
 package client
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -88,6 +90,11 @@ func setUpTest(t *testing.T) (*returnParameters, string, daemon) {
 		t.Fatal("Failed to create temp directory: " + err.Error())
 	}
 	cli := knox.MockClient(addr, "")
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	cli.UncachedClient.DefaultClient = &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}},
+	}
 	cli.KeyFolder = dir + keysDir
 	d := daemon{
 		dir:          dir,

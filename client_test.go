@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -59,6 +60,17 @@ func TestMockClient(t *testing.T) {
 		t.Fatalf("Got %v, Want %v", k1, k0)
 	}
 
+}
+
+// tlsMockClient talks to srv and trusts only that server's certificate.
+func tlsMockClient(srv *httptest.Server, keyFolder string) *HTTPClient {
+	cli := MockClient(srv.Listener.Addr().String(), keyFolder)
+	pool := x509.NewCertPool()
+	pool.AddCert(srv.Certificate())
+	cli.UncachedClient.DefaultClient = &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}},
+	}
+	return cli
 }
 
 func buildGoodResponse(data interface{}) ([]byte, error) {
@@ -139,7 +151,7 @@ func TestGetKey(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	k, err := cli.GetKey("testkey")
 	if err != nil {
@@ -364,7 +376,7 @@ func TestInvalidResponseEnvelopeReturnsError(t *testing.T) {
 			srv := buildServer(test.statusCode, body, func(r *http.Request) {})
 			defer srv.Close()
 
-			_, err = MockClient(srv.Listener.Addr().String(), "").GetKeys(nil)
+			_, err = tlsMockClient(srv, "").GetKeys(nil)
 			if err == nil {
 				t.Fatal("Expected response validation error")
 			}
@@ -384,7 +396,7 @@ func TestAPIErrorIncludesStatusAndCode(t *testing.T) {
 	srv := buildServer(http.StatusNotFound, resp, func(r *http.Request) {})
 	defer srv.Close()
 
-	_, err = MockClient(srv.Listener.Addr().String(), "").GetKey("missing")
+	_, err = tlsMockClient(srv, "").GetKey("missing")
 	var apiErr *APIError
 	if !errors.As(err, &apiErr) {
 		t.Fatalf("Expected APIError but got: %T", err)
@@ -416,7 +428,7 @@ func TestGetKeys(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	k, err := cli.GetKeys(map[string]string{"y": "x"})
 	if err != nil {
@@ -462,7 +474,7 @@ func TestCreateKey(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	acl := ACL([]Access{
 		{
@@ -513,7 +525,7 @@ func TestAddVersion(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	k, err := cli.AddVersion("testkey", []byte("data"))
 	if err != nil {
@@ -540,7 +552,7 @@ func TestDeleteKey(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	err = cli.DeleteKey("testkey")
 	if err != nil {
@@ -567,7 +579,7 @@ func TestPutVersion(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	err = cli.UpdateVersion("testkey", "123", 2342)
 	if err == nil {
@@ -599,7 +611,7 @@ func TestPutAccess(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	a := Access{
 		Type:       User,
@@ -652,7 +664,7 @@ func TestConcurrentDeletes(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	// Delete 2 independent keys in succession.
 	err := cli.DeleteKey("testkey1")
@@ -702,7 +714,7 @@ func TestGetKeyWithStatus(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	k, err := cli.GetKeyWithStatus("testkey", Inactive)
 	if err != nil {
@@ -758,7 +770,7 @@ func TestGetInvalidKeys(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), tempDir)
+	cli := tlsMockClient(srv, tempDir)
 
 	_, err = cli.CacheGetKey("testkey")
 	if err == nil {
@@ -857,7 +869,7 @@ func TestNetworkGetKeyWithContext(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	// Test with valid context
 	ctx := context.Background()
@@ -886,7 +898,7 @@ func TestNetworkGetKeyWithContextCancellation(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	// Test with context that times out before server responds
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -926,7 +938,7 @@ func TestContextCancellationDuringRetry(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	// Use a context that will be canceled during retry backoff.
 	// The backoff duration starts at ~50ms, so 100ms should be enough
@@ -963,7 +975,7 @@ func TestContextCancellationBeforeAuthHandler(t *testing.T) {
 	})
 	defer srv.Close()
 
-	cli := MockClient(srv.Listener.Addr().String(), "")
+	cli := tlsMockClient(srv, "")
 
 	// Cancel the context before making the request
 	ctx, cancel := context.WithCancel(context.Background())
